@@ -31,7 +31,7 @@ A banking system built with Python and PostgreSQL, covering SQL fundamentals thr
 5. Create the database and run the schema:
    ```bash
    psql -U postgres -c "CREATE DATABASE banking_lab;"
-   python src/schema.py
+   python -m src.schema
    ```
 
 ## Running the API
@@ -44,9 +44,19 @@ Access the interactive docs at `http://localhost:8000/docs`.
 
 ## Running the tests
 
+The tests need a PostgreSQL database with the schema applied (steps 4 and 5). They clean up after themselves, but use a database of your own for them.
+
 ```bash
-python -m pytest -v
+python -m pytest --cov=src
 ```
+
+GitHub Actions runs the same suite against PostgreSQL 16 on every push and pull request.
+
+## Design notes
+
+- **Stable ordering:** `NOW()` returns the same value for a whole database transaction, so rows written together tie on `created_at`. The `seq` identity column breaks the tie by insertion order. In databases created before this column, existing ties are numbered in no particular order.
+- **Concurrency:** withdrawals and transfers lock the account rows (`SELECT ... FOR UPDATE`), and transfers lock both accounts in a fixed order to avoid deadlocks.
+- **Scope:** study project. The API is read-only and has no authentication, so do not expose it.
 
 ## Project structure
 
@@ -65,3 +75,4 @@ python -m pytest -v
   - `test_reports.py`
   - `test_exporters.py`
   - `test_api.py`
+  - `test_concurrency.py`

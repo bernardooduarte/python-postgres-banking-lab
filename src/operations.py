@@ -1,7 +1,3 @@
-import psycopg2
-from src.database import get_connection
-
-
 def create_customer(conn, full_name: str, cpf: str, email: str) -> str:
     cursor = conn.cursor()
     cursor.execute("""
@@ -44,7 +40,8 @@ def withdraw(conn, account_id: str, amount: float, description: str = None) -> N
     cursor = conn.cursor()
     cursor.execute("""
         SELECT balance FROM accounts
-        WHERE id = %s AND status = 'active';
+        WHERE id = %s AND status = 'active'
+        FOR UPDATE;
     """, (account_id,))
     row = cursor.fetchone()
     if row is None:
@@ -65,6 +62,13 @@ def transfer(conn, from_account_id: str, to_account_id: str, amount: float, desc
     if amount <= 0:
         raise ValueError("Transfer amount must be positive.")
     cursor = conn.cursor()
+    # Lock both rows in a fixed order so that opposite transfers cannot deadlock.
+    cursor.execute("""
+        SELECT id FROM accounts
+        WHERE id IN (%s, %s)
+        ORDER BY id
+        FOR UPDATE;
+    """, (from_account_id, to_account_id))
     cursor.execute("""
         SELECT balance FROM accounts
         WHERE id = %s AND status = 'active';

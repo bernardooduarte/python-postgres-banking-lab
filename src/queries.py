@@ -1,4 +1,4 @@
-from src.database import get_connection, get_dict_cursor
+from src.database import get_dict_cursor
 
 
 def get_customer_with_accounts(conn, customer_id: str) -> dict:
@@ -16,7 +16,7 @@ def get_customer_with_accounts(conn, customer_id: str) -> dict:
         FROM customers c
         LEFT JOIN accounts a ON a.customer_id = c.id
         WHERE c.id = %s
-        ORDER BY a.created_at;
+        ORDER BY a.created_at, a.id;
     """, (customer_id,))
     rows = cursor.fetchall()
     if not rows:
@@ -50,7 +50,7 @@ def get_account_statement(conn, account_id: str, limit: int = 20) -> list:
             t.created_at
         FROM transactions t
         WHERE t.account_id = %s
-        ORDER BY t.created_at DESC
+        ORDER BY t.created_at DESC, t.seq DESC
         LIMIT %s;
     """, (account_id, limit))
     rows = cursor.fetchall()
@@ -99,7 +99,7 @@ def get_top_accounts_by_balance(conn, limit: int = 5) -> list:
         FROM accounts a
         JOIN customers c ON c.id = a.customer_id
         WHERE a.status = 'active'
-        ORDER BY a.balance DESC
+        ORDER BY a.balance DESC, a.id
         LIMIT %s;
     """, (limit,))
     rows = cursor.fetchall()
@@ -127,7 +127,7 @@ def get_transactions_by_period(conn, account_id: str, start_date: str, end_date:
         WHERE t.account_id = %s
           AND t.created_at >= %s::timestamp
           AND t.created_at < %s::timestamp + INTERVAL '1 day'
-        ORDER BY t.created_at;
+        ORDER BY t.created_at, t.seq;
     """, (account_id, start_date, end_date))
     rows = cursor.fetchall()
     return [

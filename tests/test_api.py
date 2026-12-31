@@ -1,9 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
-from src.api import app
+from src.api import app, get_conn
 from src.database import get_connection
 from src.operations import create_customer, create_account, deposit, withdraw, transfer
-import src.api as api_module
 
 
 @pytest.fixture(scope="session")
@@ -25,10 +24,10 @@ def rollback_each_test(conn):
 
 @pytest.fixture(scope="session")
 def client(conn):
-    api_module._override_conn = conn
+    app.dependency_overrides[get_conn] = lambda: conn
     with TestClient(app) as c:
         yield c
-    api_module._override_conn = None
+    app.dependency_overrides.clear()
 
 @pytest.fixture
 def customer(conn):
@@ -244,3 +243,29 @@ def test_top_accounts_by_balance(client, customer, account):
 def test_top_accounts_limit_validation(client):
     response = client.get("/accounts/top/by-balance?limit=0")
     assert response.status_code == 422
+
+def test_invalid_account_id_returns_422(client):
+    assert client.get("/accounts/not-a-uuid/summary").status_code == 422
+
+
+def test_invalid_period_returns_422(client, account):
+    url = f"/accounts/{account}/transactions?start_date=2026-13-01&end_date=2026-01-01"
+    assert client.get(url).status_code == 422
+
+
+def test_connection_is_closed_after_each_request(monkeypatch, client):
+    opened = []
+
+    def tracked_connection():
+        opened.append(get_connection())
+        return opened[-1]
+
+    override = app.dependency_overrides.pop(get_conn)
+    monkeypatch.setattr("src.api.get_connection", tracked_connection)
+    try:
+        client.get("/accounts/top/by-balance")
+    finally:
+        app.dependency_overrides[get_conn] = override
+
+    assert len(opened) == 1
+    assert opened[0].closed

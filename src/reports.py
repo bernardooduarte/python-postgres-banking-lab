@@ -15,10 +15,10 @@ def get_running_balance(conn, account_id: str) -> list:
                     WHEN t.type IN ('deposit', 'transfer_in') THEN t.amount
                     ELSE -t.amount
                 END
-            ) OVER (ORDER BY t.created_at, t.id) AS running_balance
+            ) OVER (ORDER BY t.created_at, t.seq) AS running_balance
         FROM transactions t
         WHERE t.account_id = %s
-        ORDER BY t.created_at, t.id;
+        ORDER BY t.created_at, t.seq;
     """, (account_id,))
     rows = cursor.fetchall()
     return [
@@ -87,7 +87,7 @@ def get_transaction_ranking(conn, account_id: str) -> list:
             ) AS pct_of_type
         FROM transactions t
         WHERE t.account_id = %s
-        ORDER BY t.type, rank_within_type;
+        ORDER BY t.type, rank_within_type, t.seq;
     """, (account_id,))
     rows = cursor.fetchall()
     return [
@@ -126,7 +126,7 @@ def get_customer_portfolio(conn, customer_id: str) -> dict:
             GROUP BY account_id
         ) t ON t.account_id = a.id
         WHERE a.customer_id = %s
-        ORDER BY a.balance DESC;
+        ORDER BY a.balance DESC, a.id;
     """, (customer_id,))
     rows = cursor.fetchall()
     if not rows:
@@ -164,7 +164,7 @@ def get_largest_transactions_per_type(conn, account_id: str, top_n: int = 3) -> 
                 t.amount,
                 t.description,
                 t.created_at,
-                ROW_NUMBER() OVER (PARTITION BY t.type ORDER BY t.amount DESC) AS rank_within_type
+                ROW_NUMBER() OVER (PARTITION BY t.type ORDER BY t.amount DESC, t.seq) AS rank_within_type
             FROM transactions t
             WHERE t.account_id = %s
         ) ranked

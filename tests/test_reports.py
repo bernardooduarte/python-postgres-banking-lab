@@ -1,6 +1,7 @@
 import pytest
 from src.database import get_connection
 from src.operations import create_customer, create_account, deposit, withdraw, transfer
+from src.queries import get_account_statement
 from src.reports import (
     get_running_balance,
     get_monthly_summary,
@@ -165,3 +166,16 @@ def test_largest_transactions_respects_top_n(conn, account):
 
     assert len(deposits) == 3
     assert deposits[0]["amount"] == 500.00
+
+
+def test_rows_with_same_timestamp_keep_insertion_order(conn, account):
+    """Regression: ties in created_at used to be broken by a random UUID."""
+    amounts = [float(n) for n in range(1, 21)]
+    for amount in amounts:
+        deposit(conn, account, amount)
+
+    rows = get_running_balance(conn, account)
+
+    assert len({r["created_at"] for r in rows}) == 1
+    assert [r["amount"] for r in rows] == amounts
+    assert [r["amount"] for r in get_account_statement(conn, account)] == amounts[::-1]

@@ -1,4 +1,3 @@
-import psycopg2
 from src.database import get_connection
 
 DDL = """
@@ -27,22 +26,26 @@ CREATE TABLE IF NOT EXISTS transactions (
     type            VARCHAR(20) NOT NULL CHECK (type IN ('deposit', 'withdrawal', 'transfer_in', 'transfer_out')),
     amount          NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
     description     VARCHAR(255),
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    seq             BIGINT GENERATED ALWAYS AS IDENTITY
 );
+
+-- NOW() is fixed for the whole database transaction, so rows written together share the
+-- same created_at. seq keeps the insertion order. This also upgrades existing databases.
+ALTER TABLE transactions
+    ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
+
+CREATE INDEX IF NOT EXISTS idx_transactions_account_order
+    ON transactions (account_id, created_at, seq);
 """
 
 def create_schema():
     conn = get_connection()
     try:
-        cursor = conn.cursor()
-        cursor.execute(DDL)
-        conn.commit()
-        print("Schema criado com sucesso.")
-    except psycopg2.Error as e:
-        conn.rollback()
-        print(f"Erro ao criar schema: {e}")
+        with conn, conn.cursor() as cursor:
+            cursor.execute(DDL)
+        print("Schema created.")
     finally:
-        cursor.close()
         conn.close()
 
 if __name__ == "__main__":
